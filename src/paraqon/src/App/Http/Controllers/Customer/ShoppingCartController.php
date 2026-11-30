@@ -6,6 +6,7 @@ namespace Starsnet\Project\Paraqon\App\Http\Controllers\Customer;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Collection;
 
@@ -20,6 +21,7 @@ use Starsnet\Project\Paraqon\App\Services\VaultPaymentService;
 use App\Enums\CheckoutType;
 use App\Enums\OrderDeliveryMethod;
 use App\Enums\ShipmentDeliveryStatus;
+use App\Enums\Status;
 use App\Enums\WarehouseInventoryHistoryType;
 use App\Enums\DiscountTemplateDiscountType;
 use App\Enums\DiscountTemplateType;
@@ -37,7 +39,9 @@ use App\Models\ProductVariant;
 use App\Models\ShoppingCartItem;
 use App\Models\Store;
 use App\Models\Warehouse;
+use App\Models\WarehouseInventory;
 use Starsnet\Project\Paraqon\App\Models\AuctionLot;
+use StarsNet\Project\Paraqon\App\Models\LocationHistory;
 
 // Concerns
 use Starsnet\Project\Paraqon\App\Http\Controllers\Concerns\ReadsParaqonConfiguration;
@@ -46,6 +50,8 @@ class ShoppingCartController extends Controller
 {
     use DistributePointTrait;
     use ReadsParaqonConfiguration;
+
+    private const VAULT_UNAVAILABLE_MESSAGE = 'Selected cart items are out of stock.';
 
     private function getStore(string $storeID): ?Store
     {
@@ -369,6 +375,15 @@ class ShoppingCartController extends Controller
                 $item->is_refundable = false;
                 $item->global_discount = null;
             });
+
+        if ($isVaultStore) {
+            $inventories = $this->getVaultCartInventories($store, $cartItems);
+            foreach ($cartItems as $item) {
+                $item->inventory_count = (int) $inventories
+                    ->get($item->product_variant_id, collect())->sum('qty');
+                $item->is_checkout = $item->is_checkout && $item->inventory_count >= $item->qty;
+            }
+        }
 
         // Extract attributes from $request
         $deliveryInfo = $request->delivery_info;
@@ -743,6 +758,7 @@ class ShoppingCartController extends Controller
         $now = now();
 
         $store = $this->getStore($request->route('store_id'));
+        $isVaultStore = $store->slug === VaultPaymentService::STORE_SLUG;
 
         // Get authenticated User information
         $customer = $this->customer();
@@ -870,34 +886,45 @@ class ShoppingCartController extends Controller
             $orderAttributes['payment_expires_at'] = $vaultPaymentService->paymentExpiresAt();
         }
 
-        $order = Order::create($orderAttributes);
-
         // Create OrderCartItem(s)
         $checkoutItems = collect($checkoutDetails['cart_items'])
             ->filter(fn($item) => $item->is_checkout)
             ->values();
 
-        foreach ($checkoutItems as $item) {
-            $attributes = $item->toArray();
-            unset($attributes['_id'], $attributes['is_checkout']);
-
-            // Update WarehouseInventory(s)
-            $variantID = $attributes['product_variant_id'];
-            $qty = $attributes['qty'];
-            /** @var ProductVariant $variant */
-            $variant = ProductVariant::find($variantID);
-            $this->deductWarehouseInventoriesByStore(
-                $store,
-                $variant,
-                $qty
+        if ($isVaultStore) {
+            abort_if(
+                $checkoutItems->isEmpty() || $checkoutItems->count() !== count(array_unique($checkoutVariantIDs)),
+                409,
+                self::VAULT_UNAVAILABLE_MESSAGE
             );
-
-            $order->createCartItem($attributes);
         }
 
-        // Update Order
-        $status = Str::slug(ShipmentDeliveryStatus::SUBMITTED->value);
-        $order->updateStatus($status);
+        $createOrder = function () use ($store, $isVaultStore, $checkoutItems, $orderAttributes): Order {
+            if ($isVaultStore) {
+                $this->reserveVaultCartInventory($store, $checkoutItems);
+            }
+
+            $order = Order::create($orderAttributes);
+            foreach ($checkoutItems as $item) {
+                $attributes = $item->toArray();
+                unset($attributes['_id'], $attributes['is_checkout']);
+
+                if (!$isVaultStore) {
+                    $variant = ProductVariant::find($attributes['product_variant_id']);
+                    $this->deductWarehouseInventoriesByStore($store, $variant, $attributes['qty']);
+                }
+
+                $order->createCartItem($attributes);
+            }
+
+            $order->updateStatus(ShipmentDeliveryStatus::SUBMITTED->value);
+            return $order;
+        };
+
+        // A concurrent checkout must not create a second order for the same stock.
+        $order = $isVaultStore
+            ? DB::connection('mongodb')->transaction($createOrder, 3)
+            : $createOrder();
 
         // Create Checkout
         $checkout = $this->createBasicCheckout($order, $paymentMethod);
@@ -1400,6 +1427,53 @@ class ShoppingCartController extends Controller
             ->whereIn('warehouse_id', $warehouseIDs)
             ->orderByDesc('qty')
             ->get();
+    }
+
+    private function getVaultCartInventories(Store $store, Collection $items): Collection
+    {
+        if ($items->isEmpty()) return collect();
+
+        $productIDs = Product::whereIn('_id', $items->pluck('product_id')->filter()->unique()->all())
+            ->statusActive()->pluck('id')->all();
+        $histories = LocationHistory::whereIn('product_id', $productIDs)
+            ->orderByDesc('created_at')->orderByDesc('_id')
+            ->get(['product_id', 'status'])->unique('product_id')->keyBy('product_id');
+        $variants = ProductVariant::whereIn('_id', $items->pluck('product_variant_id')->unique()->all())
+            ->whereIn('product_id', $productIDs)
+            ->where('status', '!=', Status::DELETED->value)
+            ->get(['_id', 'product_id'])->keyBy('id');
+        $variantIDs = $items->filter(function ($item) use ($histories, $variants) {
+            $variant = $variants->get($item->product_variant_id);
+            if (!$variant || (string) $variant->product_id !== (string) $item->product_id) return false;
+            $status = data_get($histories->get($item->product_id), 'status.status');
+            return !in_array($status, ['SOLD', 'SOLD_ORDER_COMPLETED', 'PACKAGE_HAS_SHIPPED'], true);
+        })->pluck('product_variant_id')->unique()->all();
+
+        if (empty($variantIDs)) return collect();
+
+        $warehouseIDs = $store->warehouses()->statusActive()->pluck('id')->all();
+        return WarehouseInventory::whereIn('warehouse_id', $warehouseIDs)
+            ->whereIn('product_variant_id', $variantIDs)
+            ->where('qty', '>', 0)->orderByDesc('qty')->get()->groupBy('product_variant_id');
+    }
+
+    private function reserveVaultCartInventory(Store $store, Collection $items): void
+    {
+        $inventories = $this->getVaultCartInventories($store, $items);
+        foreach ($items as $item) {
+            $remaining = (int) $item->qty;
+            $rows = $inventories->get($item->product_variant_id, collect());
+            abort_if($remaining < 1 || $rows->sum('qty') < $remaining, 409, self::VAULT_UNAVAILABLE_MESSAGE);
+            foreach ($rows as $inventory) {
+                $qty = min($remaining, (int) $inventory->qty);
+                $updated = WarehouseInventory::where('_id', $inventory->_id)
+                    ->where('qty', '>=', $qty)->decrement('qty', $qty);
+                abort_unless($updated, 409, self::VAULT_UNAVAILABLE_MESSAGE);
+                $remaining -= $qty;
+                if ($remaining === 0) break;
+            }
+            abort_if($remaining > 0, 409, self::VAULT_UNAVAILABLE_MESSAGE);
+        }
     }
 
     /*
