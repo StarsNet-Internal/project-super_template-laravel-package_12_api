@@ -774,12 +774,14 @@ class LiveSaleService
         ];
         foreach ($messages as $message) {
             try {
-                $response = Http::timeout(3)->post($url, [
-                    'site' => 'paraqon',
-                    'room' => $message['room'],
-                    'data' => $message['data'],
-                    'event' => 'liveBidding',
-                ]);
+                $response = Http::timeout(3)
+                    ->withToken((string) env('SOCKET_PUBLISH_TOKEN', ''))
+                    ->post($url, [
+                        'site' => 'paraqon',
+                        'room' => $message['room'],
+                        'data' => $message['data'],
+                        'event' => 'liveBidding',
+                    ]);
                 if (!$response->successful()) {
                     Log::error('Live sale publish failed', [
                         'store_id' => $storeId,

@@ -1027,7 +1027,7 @@ class ServiceController extends Controller
 
         try {
             $url = env('PARAQON_SOCKET_BASE_URL', 'https://socket.paraqon.starsnet.hk') . '/api/publish';
-            $response = Http::post(
+            $response = Http::withToken((string) env('SOCKET_PUBLISH_TOKEN', ''))->post(
                 $url,
                 [
                     'site' => 'paraqon',
