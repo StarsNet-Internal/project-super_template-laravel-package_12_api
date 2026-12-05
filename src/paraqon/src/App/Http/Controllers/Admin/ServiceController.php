@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
 
@@ -1223,5 +1224,126 @@ class ServiceController extends Controller
                 'message' => 'Failed to execute command'
             ];
         }
+    }
+
+    /**
+     * Delete every key in the configured cache Redis database.
+     * Each Redis command removes at most 100 keys. FLUSHDB and FLUSHALL are not used.
+     */
+    public function deleteConfiguredRedisKeys(): array
+    {
+        $connectionName = config('cache.stores.redis.connection', 'cache');
+        if (!is_string($connectionName) || $connectionName === '') {
+            $connectionName = 'cache';
+        }
+
+        $connectionConfig = config('database.redis.' . $connectionName);
+        if (!is_array($connectionConfig) || !array_key_exists('database', $connectionConfig)) {
+            abort(400, 'Redis connection is not configured');
+        }
+
+        $database = (int) $connectionConfig['database'];
+        $client = Redis::connection($connectionName)->client();
+        if (!$client instanceof \Redis) {
+            abort(500, 'Redis client cannot clear one database in batches');
+        }
+
+        if ($client->select($database) !== true) {
+            abort(500, 'Redis database could not be selected');
+        }
+
+        $batchSize = 100;
+        $deleted = 0;
+        $batches = 0;
+        $passes = 0;
+        $maxPasses = 5;
+        $completed = false;
+        $previousPrefix = null;
+        $prefixCleared = false;
+
+        try {
+            $previousPrefix = $client->getOption(\Redis::OPT_PREFIX);
+            if ($client->setOption(\Redis::OPT_PREFIX, '') !== true) {
+                abort(500, 'Redis prefix could not be cleared');
+            }
+            $prefixCleared = true;
+
+            while ($passes < $maxPasses) {
+                $passes++;
+                $deletedThisPass = 0;
+                $cursor = null;
+
+                do {
+                    $cursorBefore = $cursor;
+                    $keys = $client->scan($cursor, '*', $batchSize);
+
+                    if ($keys === false) {
+                        if ((string) $cursor === '0') {
+                            break;
+                        }
+                        abort(500, 'Redis scan failed');
+                    }
+
+                    if (!is_array($keys) || ($cursor === $cursorBefore && (string) $cursor !== '0')) {
+                        abort(500, 'Redis scan failed');
+                    }
+
+                    foreach (array_chunk($keys, $batchSize) as $chunk) {
+                        if ($chunk === []) {
+                            continue;
+                        }
+
+                        $removed = $this->unlinkRedisKeys($client, $chunk);
+                        $deleted += $removed;
+                        $deletedThisPass += $removed;
+                        $batches++;
+                    }
+                } while ((string) $cursor !== '0');
+
+                if ($deletedThisPass === 0) {
+                    $completed = true;
+                    break;
+                }
+            }
+        } finally {
+            if ($prefixCleared) {
+                $restored = $client->setOption(
+                    \Redis::OPT_PREFIX,
+                    is_string($previousPrefix) ? $previousPrefix : ''
+                );
+                if ($restored !== true) {
+                    $client->close();
+                }
+            }
+        }
+
+        return [
+            'connection' => $connectionName,
+            'database' => $database,
+            'deleted' => $deleted,
+            'batches' => $batches,
+            'completed' => $completed,
+        ];
+    }
+
+    private function unlinkRedisKeys(\Redis $client, array $keys): int
+    {
+        $keys = array_values($keys);
+
+        try {
+            $removed = $client->unlink(...$keys);
+        } catch (\RedisException) {
+            $removed = false;
+        }
+
+        if ($removed === false) {
+            $removed = $client->del(...$keys);
+        }
+
+        if (!is_numeric($removed)) {
+            abort(500, 'Redis delete failed');
+        }
+
+        return (int) $removed;
     }
 }

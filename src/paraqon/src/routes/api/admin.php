@@ -225,6 +225,7 @@ Route::group(
         Route::post('/orders/{order_id}/capture', [ServiceController::class, 'captureOrderPaymentImmediately']);
 
         Route::post('/users/cleanup', [ServiceController::class, 'deleteAllTemporaryUsers']);
+        Route::post('/redis/keys', [ServiceController::class, 'deleteConfiguredRedisKeys'])->middleware(['auth:api']);
     }
 );
 
