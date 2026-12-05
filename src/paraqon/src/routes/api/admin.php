@@ -111,6 +111,7 @@ Route::group(
                 Route::get('/all', [AuctionLotController::class, 'getAllAuctionLots'])->middleware(['pagination']);
                 Route::get('/all/trimmed', [AuctionLotController::class, 'getAllAuctionLotsTrimmed'])->middleware(['pagination']);
                 Route::get('/{id}/details', [AuctionLotController::class, 'getAuctionLotDetails']);
+                Route::get('/{id}/bids', [AuctionLotController::class, 'getBiddingHistory'])->middleware(['pagination']);
                 Route::get('/{id}/bids/all', [AuctionLotController::class, 'getAllAuctionLotBids'])->middleware(['pagination']);
                 Route::put('/mass-update', [AuctionLotController::class, 'massUpdateAuctionLots']);
                 Route::put('/{id}/details', [AuctionLotController::class, 'updateAuctionLotDetails']);

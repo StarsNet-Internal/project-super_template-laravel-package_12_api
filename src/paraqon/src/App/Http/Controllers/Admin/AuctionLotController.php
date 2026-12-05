@@ -281,6 +281,22 @@ class AuctionLotController extends Controller
         return $auctionLot;
     }
 
+    public function getBiddingHistory(Request $request): Collection
+    {
+        /** @var ?AuctionLot $auctionLot */
+        $auctionLot = AuctionLot::find($request->route('id'));
+        if (!$auctionLot) abort(404, 'AuctionLot not found');
+        if ($auctionLot->status === Status::DELETED->value) abort(404, 'Auction Lot not found');
+
+        // Keep winning_bid_customer_id. The public customer history route removes it.
+        $bidHistory = BidHistory::where('auction_lot_id', (string) $request->route('id'))->first();
+        if (is_null($bidHistory)) {
+            return collect();
+        }
+
+        return collect($bidHistory['histories'] ?? []);
+    }
+
     public function getAllAuctionLotBids(Request $request): Collection
     {
         /** @var ?AuctionLot $auctionLot */
