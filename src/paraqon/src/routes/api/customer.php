@@ -24,6 +24,7 @@ use Starsnet\Project\Paraqon\App\Http\Controllers\Customer\TestingController;
 use Starsnet\Project\Paraqon\App\Http\Controllers\Customer\WatchlistItemController;
 use Starsnet\Project\Paraqon\App\Http\Controllers\Customer\NotificationController;
 use Starsnet\Project\Paraqon\App\Http\Controllers\Customer\PostController;
+use Starsnet\Project\Paraqon\App\Http\Middleware\EncryptLotResponse;
 
 /*
 |--------------------------------------------------------------------------
@@ -88,12 +89,13 @@ Route::group(
     ['prefix' => 'auction-lots'],
     function () {
         Route::get('/{auction_lot_id}/bids', [AuctionLotController::class, 'getBiddingHistory'])->middleware(['pagination']);
-        Route::get('/{auction_lot_id}/bids/all', [AuctionLotController::class, 'getAllAuctionLotBids'])->middleware(['pagination']);
+        // Encrypt is listed first so it runs after pagination and seals the paginator.
+        Route::get('/{auction_lot_id}/bids/all', [AuctionLotController::class, 'getAllAuctionLotBids'])->middleware([EncryptLotResponse::class, 'pagination']);
 
         Route::group(
             ['middleware' => 'auth:api'],
             function () {
-                Route::get('/{auction_lot_id}/details', [AuctionLotController::class, 'getAuctionLotDetails']);
+                Route::get('/{auction_lot_id}/details', [AuctionLotController::class, 'getAuctionLotDetails'])->middleware([EncryptLotResponse::class]);
 
                 Route::get('/owned/all', [AuctionLotController::class, 'getAllOwnedAuctionLots'])->middleware(['pagination']);
                 Route::post('/{auction_lot_id}/bids', [AuctionLotController::class, 'createMaximumBid']);
