@@ -16,6 +16,7 @@ use App\Models\Store;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Starsnet\Project\Paraqon\App\Http\Controllers\Concerns\CachesEndedAuctionData;
+use Starsnet\Project\Paraqon\App\Http\Controllers\Concerns\HidesBidderIdentity;
 use Starsnet\Project\Paraqon\App\Models\AuctionRegistrationRequest;
 use Starsnet\Project\Paraqon\App\Models\Deposit;
 use Starsnet\Project\Paraqon\App\Models\WatchlistItem;
@@ -23,6 +24,7 @@ use Starsnet\Project\Paraqon\App\Models\WatchlistItem;
 class AuctionController extends Controller
 {
     use CachesEndedAuctionData;
+    use HidesBidderIdentity;
 
     public function getAllAuctions(Request $request): Collection
     {
@@ -153,12 +155,14 @@ class AuctionController extends Controller
     public function getAllPaddles(Request $request): Collection
     {
         $auctionId = (string) $request->route('auction_id');
+        $viewerId = $this->viewerCustomerId();
 
         // Paddles are final once the auction (Store) has ended; cache only then.
+        // customer_id stays in that cache so is_own can be computed for each viewer.
         $isEnded = $this->isStoreEnded(Store::find($auctionId));
         $cacheKey = $this->mongoCacheKey('customer_auction_paddles:store_' . $auctionId);
 
-        return $this->rememberIfEnded($isEnded, $cacheKey, function () use ($auctionId): Collection {
+        $rows = $this->rememberIfEnded($isEnded, $cacheKey, function () use ($auctionId): Collection {
             return AuctionRegistrationRequest::where('store_id', $auctionId)
                 ->whereNotNull('paddle_id')
                 ->where('status', '!=', Status::DELETED->value)
@@ -171,6 +175,17 @@ class AuctionController extends Controller
                         ];
                     }
                 );
+        });
+
+        return collect($rows)->map(function ($item) use ($auctionId, $viewerId) {
+            $row = is_array($item) ? $item : (array) $item;
+            $customerId = $row['customer_id'] ?? null;
+
+            return [
+                'bidder_key' => $this->bidderKey($auctionId, $customerId),
+                'is_own' => $this->isOwnBidder($customerId, $viewerId),
+                'paddle_id' => $row['paddle_id'] ?? null,
+            ];
         });
     }
 
