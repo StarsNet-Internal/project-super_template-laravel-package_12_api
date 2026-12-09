@@ -215,7 +215,14 @@ class AdminCatalogListService
         [$perPage, $page] = $this->pageInputs($request, 50);
         [$sortBy, $sortOrder] = $this->sortInputs($request, ['created_at'], 'created_at');
 
-        $query = $this->eligibleAccountsQuery($request)->orderBy($sortBy, $sortOrder);
+        $query = $this->eligibleAccountsQuery($request);
+        $this->applyKeyword($query, $request, function ($inner, string $pattern) {
+            $inner->where('username', 'regexp', $pattern)
+                ->orWhere('last_name', 'regexp', $pattern)
+                ->orWhere('email', 'regexp', $pattern)
+                ->orWhere('phone', 'regexp', $pattern);
+        });
+        $query->orderBy($sortBy, $sortOrder);
         $paginator = $this->paginate($query, $perPage, $page);
         $accounts = $paginator->getCollection();
         $customers = Customer::query()
