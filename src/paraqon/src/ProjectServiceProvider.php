@@ -22,6 +22,7 @@ class ProjectServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 \Starsnet\Project\Paraqon\App\Console\Commands\CleanupTemporaryUsersCommand::class,
+                \StarsNet\Project\Paraqon\App\Console\Commands\EnsureAdminListIndexesCommand::class,
             ]);
         }
     }

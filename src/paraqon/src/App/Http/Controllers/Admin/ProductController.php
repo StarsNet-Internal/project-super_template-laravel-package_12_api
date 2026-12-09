@@ -13,9 +13,16 @@ use App\Enums\ProductVariantDiscountType;
 
 // Models
 use App\Models\Product;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use StarsNet\Project\Paraqon\App\Services\AdminCatalogListService;
 
 class ProductController extends Controller
 {
+    public function listProducts(Request $request, AdminCatalogListService $lists): LengthAwarePaginator
+    {
+        return $lists->listProducts($request);
+    }
+
     public function getAllProducts(Request $request): Collection
     {
         // Extract attributes from $request

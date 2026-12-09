@@ -22,10 +22,17 @@ use Starsnet\Project\Paraqon\App\Models\AuctionLot;
 use Starsnet\Project\Paraqon\App\Models\Bid;
 use Starsnet\Project\Paraqon\App\Models\BidHistory;
 use Starsnet\Project\Paraqon\App\Models\LiveBiddingEvent;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use StarsNet\Project\Paraqon\App\Services\AdminCatalogListService;
 
 class AuctionLotController extends Controller
 {
     use CachesEndedAuctionData;
+
+    public function listAuctionLots(Request $request, AdminCatalogListService $lists): LengthAwarePaginator
+    {
+        return $lists->listAuctionLots($request);
+    }
 
     public function createAuctionLot(Request $request): array
     {
@@ -44,10 +51,7 @@ class AuctionLotController extends Controller
         $store = Store::find($request->store_id);
         if (is_null($store)) abort(404, 'Store not found');
 
-        $highestLotNumber = AuctionLot::where('store_id', $request->store_id)
-            ->get()
-            ->max('lot_number')
-            ?? 0;
+        $highestLotNumber = AuctionLot::where('store_id', $request->store_id)->max('lot_number') ?? 0;
         $lotNumber = $highestLotNumber + 1;
 
         // Create AuctionLot

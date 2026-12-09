@@ -108,6 +108,7 @@ Route::group(
             ['middleware' => 'auth:api'],
             function () {
                 Route::post('/', [AuctionLotController::class, 'createAuctionLot']);
+                Route::get('/list', [AuctionLotController::class, 'listAuctionLots']);
                 Route::get('/all', [AuctionLotController::class, 'getAllAuctionLots'])->middleware(['pagination']);
                 Route::get('/all/trimmed', [AuctionLotController::class, 'getAllAuctionLotsTrimmed'])->middleware(['pagination']);
                 Route::get('/{id}/details', [AuctionLotController::class, 'getAuctionLotDetails']);
@@ -163,6 +164,8 @@ Route::group(
             ['middleware' => 'auth:api'],
             function () {
                 Route::post('/login', [CustomerController::class, 'loginAsCustomer']);
+                Route::get('/list', [CustomerController::class, 'listCustomers']);
+                Route::get('/search', [CustomerController::class, 'searchCustomers']);
                 Route::get('/all', [CustomerController::class, 'getAllCustomers'])->middleware(['pagination']);
                 Route::get('/{id}/details', [CustomerController::class, 'getCustomerDetails']);
                 Route::get('/{customer_id}/products/all', [CustomerController::class, 'getAllOwnedProducts'])->middleware(['pagination']);
@@ -298,6 +301,7 @@ Route::group(
 Route::group(
     ['prefix' => 'products'],
     function () {
+        Route::get('/list', [ProductController::class, 'listProducts'])->middleware('auth:api');
         Route::get('/all', [ProductController::class, 'getAllProducts'])->middleware(['pagination']);
         Route::post('/', [ProductController::class, 'createProduct']);
     }

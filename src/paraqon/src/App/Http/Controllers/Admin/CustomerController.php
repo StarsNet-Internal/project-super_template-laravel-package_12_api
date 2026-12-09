@@ -19,9 +19,21 @@ use App\Models\User;
 use Starsnet\Project\Paraqon\App\Models\AuctionLot;
 use Starsnet\Project\Paraqon\App\Models\Bid;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use StarsNet\Project\Paraqon\App\Services\AdminCatalogListService;
 
 class CustomerController extends Controller
 {
+    public function listCustomers(Request $request, AdminCatalogListService $lists): LengthAwarePaginator
+    {
+        return $lists->listCustomers($request);
+    }
+
+    public function searchCustomers(Request $request, AdminCatalogListService $lists): LengthAwarePaginator
+    {
+        return $lists->searchCustomers($request);
+    }
+
     public function getAllCustomers(): Collection
     {
         return Customer::with([

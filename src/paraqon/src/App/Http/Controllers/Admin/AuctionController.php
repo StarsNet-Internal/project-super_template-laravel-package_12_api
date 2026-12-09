@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
+use MongoDB\BSON\ObjectId;
 
 // Enums
 use App\Enums\Status;
@@ -86,15 +87,10 @@ class AuctionController extends Controller
             ->keyBy('requested_by_customer_id');
 
         return Customer::whereIn('_id', $registeredCustomers->keys())
-            ->with([
-                'account.user',
-                'groups' => fn($query) => $query->statusActive(),
-            ])
+            ->with(['account.user'])
             ->get()
             ->each(function ($customer) use ($registeredCustomers) {
                 $customer->paddle_id = $registeredCustomers[$customer->id]->paddle_id ?? '';
-                $customer->has_vault_subscription = $this->customerHasVaultBuyerVip($customer);
-                $customer->unsetRelation('groups');
             });
     }
 
@@ -235,17 +231,53 @@ class AuctionController extends Controller
             ->latest()
             ->get();
 
+        $storeIds = [];
         foreach ($stores as $store) {
-            $store->auction_lot_count = AuctionLot::where('store_id', $store->_id)
-                ->statusesAllowed([Status::ACTIVE->value, Status::ARCHIVED->value])
-                ->count();
+            $storeIds[] = (string) $store->_id;
+            try {
+                $storeIds[] = new ObjectId((string) $store->_id);
+            } catch (\Throwable $exception) {
+            }
+        }
 
-            $store->registered_user_count = AuctionRegistrationRequest::where('store_id', $store->_id)
-                ->where('reply_status', ReplyStatus::APPROVED->value)
-                ->count();
+        $lotCounts = $this->countsByStoreId(AuctionLot::class, $storeIds, [
+            'status' => ['$in' => [Status::ACTIVE->value, Status::ARCHIVED->value]],
+        ]);
+        $registrationCounts = $this->countsByStoreId(AuctionRegistrationRequest::class, $storeIds, [
+            'reply_status' => ReplyStatus::APPROVED->value,
+        ]);
+
+        foreach ($stores as $store) {
+            $key = (string) $store->_id;
+            $store->auction_lot_count = $lotCounts[$key] ?? 0;
+            $store->registered_user_count = $registrationCounts[$key] ?? 0;
         }
 
         return $stores;
+    }
+
+    private function countsByStoreId(string $model, array $storeIds, array $extraMatch): array
+    {
+        if ($storeIds === []) return [];
+
+        $cursor = $model::raw(function ($collection) use ($storeIds, $extraMatch) {
+            return $collection->aggregate([
+                ['$match' => array_merge(['store_id' => ['$in' => $storeIds]], $extraMatch)],
+                ['$group' => [
+                    '_id' => ['$toString' => '$store_id'],
+                    'count' => ['$sum' => 1],
+                ]],
+            ]);
+        });
+
+        $counts = [];
+        foreach ($cursor as $row) {
+            if (is_object($row) && method_exists($row, 'getArrayCopy')) {
+                $row = $row->getArrayCopy();
+            }
+            $counts[(string) ($row['_id'] ?? '')] = (int) ($row['count'] ?? 0);
+        }
+        return $counts;
     }
 
     public function updateAuctionStatuses(): array
