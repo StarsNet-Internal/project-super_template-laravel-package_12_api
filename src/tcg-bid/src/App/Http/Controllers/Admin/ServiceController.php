@@ -4,12 +4,16 @@ namespace Starsnet\Project\TcgBid\App\Http\Controllers\Admin;
 
 // Laravel built-in
 use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
+use StarsNet\Project\TcgBid\App\Cardbase\CatalogSync;
+use StarsNet\Project\TcgBid\App\Cardbase\EventPull;
+use StarsNet\Project\TcgBid\App\Cardbase\PartnerException;
 
 // Enums
 use App\Enums\CheckoutApprovalStatus;
@@ -1194,5 +1198,32 @@ class ServiceController extends Controller
                 'message' => 'Failed to execute command'
             ];
         }
+    }
+
+    /** The node scheduler calls this every minute, the same way it opens and closes auctions. */
+    public function syncCardbaseLots(CatalogSync $sync): JsonResponse
+    {
+        return $this->cardbasePoll(fn () => $sync->run(false));
+    }
+
+    /** The node scheduler calls this every minute to replay events the webhook missed. */
+    public function pullCardbaseEvents(EventPull $pull): JsonResponse
+    {
+        return $this->cardbasePoll(fn () => $pull->run());
+    }
+
+    private function cardbasePoll(callable $run): JsonResponse
+    {
+        try {
+            $result = $run();
+        } catch (PartnerException $error) {
+            return response()->json(['ok' => false, 'reason' => 'cardbase_unavailable'], 502);
+        }
+        // A missing key is a no-op, not a failed job. 4xx would make the scheduler retry.
+        if (($result['reason'] ?? null) === 'not_configured') {
+            $result['ok'] = true;
+        }
+
+        return response()->json($result, ($result['ok'] ?? false) === true ? 200 : 502);
     }
 }

@@ -208,6 +208,8 @@ Route::group(
     function () {
         Route::put('/auctions/statuses', [ServiceController::class, 'updateAuctionStatuses']);
         Route::put('/auction-lots/statuses', [ServiceController::class, 'updateAuctionLotStatuses']);
+        Route::put('/cardbase/lots/sync', [ServiceController::class, 'syncCardbaseLots']);
+        Route::put('/cardbase/events/pull', [ServiceController::class, 'pullCardbaseEvents']);
         Route::put('/auction-lots/{auction_lot_id}/extend', [ServiceController::class, 'extendAuctionLotEndDateTime']);
 
         Route::post('/payment/callback', [ServiceController::class, 'paymentCallback']);
