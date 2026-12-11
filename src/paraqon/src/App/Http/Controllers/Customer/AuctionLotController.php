@@ -96,8 +96,10 @@ class AuctionLotController extends Controller
         }
 
         $auctionLot->is_liked = false;
-        $auctionLot->current_bid = $auctionLot->getCurrentBidPrice();
-        $auctionLot->is_reserve_price_met = $auctionLot->current_bid >= $auctionLot->reserve_price;
+        if (!$auctionLot->isCardbaseLot()) {
+            $auctionLot->current_bid = $auctionLot->getCurrentBidPrice();
+            $auctionLot->is_reserve_price_met = $auctionLot->current_bid >= $auctionLot->reserve_price;
+        }
 
         return $auctionLot;
     }
@@ -149,7 +151,9 @@ class AuctionLotController extends Controller
             ->get();
 
         foreach ($auctionLots as $auctionLot) {
-            $auctionLot->current_bid = $auctionLot->getCurrentBidPrice();
+            if (!$auctionLot->isCardbaseLot()) {
+                $auctionLot->current_bid = $auctionLot->getCurrentBidPrice();
+            }
             $auctionLot->normalizePublicPricing();
         }
 
@@ -175,7 +179,9 @@ class AuctionLotController extends Controller
 
         // Calculate highest bid
         foreach ($auctionLots as $auctionLot) {
-            $auctionLot->current_bid = $auctionLot->getCurrentBidPrice();
+            if (!$auctionLot->isCardbaseLot()) {
+                $auctionLot->current_bid = $auctionLot->getCurrentBidPrice();
+            }
             $auctionLot->normalizePublicPricing();
         }
 

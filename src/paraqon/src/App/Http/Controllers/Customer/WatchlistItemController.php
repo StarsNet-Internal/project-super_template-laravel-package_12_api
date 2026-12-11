@@ -104,8 +104,13 @@ class WatchlistItemController extends Controller
 
             // Override with auction_lot specific data
             $watchedItem->auction_lot_id = (string) $auctionLot->_id;
-            $watchedItem->current_bid = $auctionLot->getCurrentBidPrice();
-            $watchedItem->is_reserve_price_met = $watchedItem->current_bid >= data_get($product, 'reserve_price', 0);
+            if ($auctionLot->isCardbaseLot()) {
+                $watchedItem->current_bid = $auctionLot->current_bid;
+                $watchedItem->is_reserve_price_met = (bool) $auctionLot->is_reserve_price_met;
+            } else {
+                $watchedItem->current_bid = $auctionLot->getCurrentBidPrice();
+                $watchedItem->is_reserve_price_met = $watchedItem->current_bid >= data_get($product, 'reserve_price', 0);
+            }
 
             $watchedItem->title = $auctionLot->title;
             $watchedItem->short_description = $auctionLot->short_description;

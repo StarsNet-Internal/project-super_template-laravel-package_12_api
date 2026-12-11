@@ -52,7 +52,18 @@ class CatalogLot
         $price = self::whole($remote['current_bid'] ?? null);
         if ($price !== null) {
             $fields['current_bid'] = $price;
-            $fields['is_reserve_price_met'] = $price >= (int) ($local['reserve_price'] ?? 0);
+        }
+        if (is_bool($remote['is_no_reserve_lot'] ?? null)) {
+            $fields['is_no_reserve_lot'] = $remote['is_no_reserve_lot'];
+        }
+        if (is_bool($remote['is_reserve_price_met'] ?? null)) {
+            $fields['is_reserve_price_met'] = $remote['is_reserve_price_met'];
+        }
+        $increments = self::increments($remote['bid_incremental_settings']['increments'] ?? null);
+        if ($increments !== null) {
+            $settings = is_array($local['bid_incremental_settings'] ?? null) ? $local['bid_incremental_settings'] : [];
+            $settings['increments'] = $increments;
+            $fields['bid_incremental_settings'] = $settings;
         }
         $next = self::whole($remote['min_next_bid'] ?? null);
         if ($next !== null) {
@@ -125,6 +136,34 @@ class CatalogLot
         }
 
         return strtolower($value);
+    }
+
+    /**
+     * @return array<int, array{from: int, to: int|null, increment: int}>|null
+     */
+    private static function increments(mixed $rows): ?array
+    {
+        if (!is_array($rows) || $rows === [] || count($rows) > 30) {
+            return null;
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                return null;
+            }
+            $from = $row['from'] ?? null;
+            $increment = $row['increment'] ?? null;
+            $to = array_key_exists('to', $row) ? $row['to'] : null;
+            if (!is_int($from) || $from < 0 || !is_int($increment) || $increment <= 0) {
+                return null;
+            }
+            if ($to !== null && !is_int($to)) {
+                return null;
+            }
+            $out[] = ['from' => $from, 'to' => $to, 'increment' => $increment];
+        }
+
+        return $out;
     }
 
     private static function datetime(mixed $value): ?string

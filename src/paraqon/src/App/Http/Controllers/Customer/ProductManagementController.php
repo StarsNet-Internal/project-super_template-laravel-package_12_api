@@ -78,8 +78,13 @@ class ProductManagementController extends Controller
             $auctionLot = AuctionLot::find($auctionLotID);
             $auctionLot->normalizePublicPricing();
 
-            $product->current_bid = $auctionLot->getCurrentBidPrice();
-            $product->is_reserve_price_met = $product->current_bid >= $product->reserve_price;
+            if ($auctionLot->isCardbaseLot()) {
+                $product->current_bid = $auctionLot->current_bid;
+                $product->is_reserve_price_met = (bool) $auctionLot->is_reserve_price_met;
+            } else {
+                $product->current_bid = $auctionLot->getCurrentBidPrice();
+                $product->is_reserve_price_met = $product->current_bid >= $product->reserve_price;
+            }
 
             $product->title = $auctionLot->title;
             $product->short_description = $auctionLot->short_description;
@@ -178,7 +183,9 @@ class ProductManagementController extends Controller
                 $product->fill([
                     'auction_lot_id' => $auctionLot->_id,
                     'current_bid' => $auctionLot->current_bid,
-                    'is_reserve_price_met' => $auctionLot->current_bid >= $auctionLot->reserve_price,
+                    'is_reserve_price_met' => $auctionLot->isCardbaseLot()
+                        ? (bool) $auctionLot->is_reserve_price_met
+                        : $auctionLot->current_bid >= $auctionLot->reserve_price,
                     'title' => $auctionLot->title,
                     'short_description' => $auctionLot->short_description,
                     'long_description' => $auctionLot->long_description,
@@ -276,7 +283,9 @@ class ProductManagementController extends Controller
                     $product->fill([
                         'auction_lot_id' => $auctionLot->_id,
                         'current_bid' => $auctionLot->current_bid,
-                        'is_reserve_price_met' => $auctionLot->current_bid >= $auctionLot->reserve_price,
+                        'is_reserve_price_met' => $auctionLot->isCardbaseLot()
+                            ? (bool) $auctionLot->is_reserve_price_met
+                            : $auctionLot->current_bid >= $auctionLot->reserve_price,
                         'title' => $auctionLot->title,
                         'short_description' => $auctionLot->short_description,
                         'long_description' => $auctionLot->long_description,
@@ -480,8 +489,13 @@ class ProductManagementController extends Controller
             $auctionLot = AuctionLot::find($auctionLotID);
             $auctionLot->normalizePublicPricing();
 
-            $product->current_bid = $auctionLot->getCurrentBidPrice();
-            $product->is_reserve_price_met = $product->current_bid >= $product->reserve_price;
+            if ($auctionLot->isCardbaseLot()) {
+                $product->current_bid = $auctionLot->current_bid;
+                $product->is_reserve_price_met = (bool) $auctionLot->is_reserve_price_met;
+            } else {
+                $product->current_bid = $auctionLot->getCurrentBidPrice();
+                $product->is_reserve_price_met = $product->current_bid >= $product->reserve_price;
+            }
 
             $product->title = $auctionLot->title;
             $product->short_description = $auctionLot->short_description;
@@ -544,8 +558,13 @@ class ProductManagementController extends Controller
         foreach ($products as $product) {
             $auctionLotID = $product->auction_lot_id;
             $auctionLot = AuctionLot::find($auctionLotID);
-            $product->current_bid = $auctionLot->getCurrentBidPrice();
-            $product->is_reserve_price_met = $product->current_bid >= $product->reserve_price ? true : false;
+            if ($auctionLot->isCardbaseLot()) {
+                $product->current_bid = $auctionLot->current_bid;
+                $product->is_reserve_price_met = (bool) $auctionLot->is_reserve_price_met;
+            } else {
+                $product->current_bid = $auctionLot->getCurrentBidPrice();
+                $product->is_reserve_price_met = $product->current_bid >= $product->reserve_price ? true : false;
+            }
             $product->lot_number = $auctionLot->lot_number;
 
             unset(

@@ -121,6 +121,21 @@ class CardbaseLotUpdateTest extends TestCase
         $this->assertArrayNotHasKey('max_minor', $update['fields']);
     }
 
+    public function test_reserve_flags_are_copied_and_a_low_local_reserve_does_not_mark_it_met(): void
+    {
+        $update = LotUpdate::from($this->event('bid.placed', [
+            'new_price_minor' => 2_500_000,
+        ], [
+            'current_bid' => 25000,
+            'is_reserve_price_met' => false,
+            'is_no_reserve_lot' => false,
+        ]), $this->lot(['reserve_price' => 120]), true);
+
+        $this->assertSame(25000, $update['fields']['current_bid']);
+        $this->assertFalse($update['fields']['is_reserve_price_met']);
+        $this->assertFalse($update['fields']['is_no_reserve_lot']);
+    }
+
     public function test_an_email_is_not_accepted_as_a_customer_id(): void
     {
         $update = LotUpdate::from($this->event('bid.placed', [

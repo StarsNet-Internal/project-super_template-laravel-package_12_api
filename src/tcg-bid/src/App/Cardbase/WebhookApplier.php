@@ -82,13 +82,6 @@ class WebhookApplier
             'store_end_datetime' => $store->end_datetime ?? null,
         ], $winnerExists);
 
-        if ($update['reason'] !== null || $update['fields'] === []) {
-            $this->storeCeiling($lot, $update);
-            $existing->update(['applied' => true, 'reason' => $update['reason'] ?? 'no_public_fields']);
-
-            return ['ok' => true, 'reason' => $update['reason']];
-        }
-
         if (is_string($update['fields']['winning_bid_customer_id'] ?? null)) {
             $winner = Customer::find($update['fields']['winning_bid_customer_id']);
             if ($winner === null) {
@@ -97,12 +90,25 @@ class WebhookApplier
         }
 
         $previousBid = $lot && is_numeric($lot->current_bid ?? null) ? (int) $lot->current_bid : null;
+        $eventType = is_string($event['event_type'] ?? null) ? $event['event_type'] : '';
+        $update['fields'] = PublicBook::keep($update['fields'], $previousBid, $eventType);
+        if ($update['reason'] === null && $update['fields'] === []) {
+            $update['reason'] = 'stale_price';
+        }
+        if ($update['reason'] !== null || $update['fields'] === []) {
+            $this->storeCeiling($lot, $update);
+            $existing->update(['applied' => true, 'reason' => $update['reason'] ?? 'no_public_fields']);
+
+            return ['ok' => true, 'reason' => $update['reason']];
+        }
         $previousWinner = $lot && is_string($lot->winning_bid_customer_id ?? null)
             ? strtolower($lot->winning_bid_customer_id)
             : null;
         if ($lot && $update['fields'] !== []) {
             $lot->update($update['fields']);
             $this->recordOutbid($event, $lot, $update['fields'], $previousBid, $previousWinner);
+            $productId = isset($lot->product_id) ? (string) $lot->product_id : null;
+            SocketPublisher::send((string) $lot->_id, $productId, $update['fields']);
         }
         if ($store && is_string($update['store_end_datetime'])) {
             $store->update(['end_datetime' => $update['store_end_datetime']]);

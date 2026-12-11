@@ -99,6 +99,7 @@ class CatalogSync
             'cardbase_auction_lot_id' => $local->cardbase_auction_lot_id ?? null,
             'reserve_price' => $local->reserve_price ?? 0,
             'owned_by_customer_id' => isset($local->owned_by_customer_id) ? (string) $local->owned_by_customer_id : null,
+            'bid_incremental_settings' => json_decode(json_encode($local->bid_incremental_settings ?? []), true),
         ]);
         if ($plan['action'] === 'skip') {
             return 'skip';

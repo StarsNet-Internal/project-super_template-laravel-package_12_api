@@ -88,4 +88,51 @@ class CardbaseCatalogLotTest extends TestCase
         $this->assertSame('id_conflict', $plan['reason']);
         $this->assertSame([], $plan['fields']);
     }
+
+    public function test_reserve_flags_come_from_cardbase_and_not_the_local_reserve(): void
+    {
+        $plan = CatalogLot::plan([
+            'auction_lot_id' => self::UUID,
+            'current_bid' => 25000,
+            'min_next_bid' => 25000,
+            'is_bid_placed' => false,
+            'is_no_reserve_lot' => false,
+            'is_reserve_price_met' => false,
+            'bid_incremental_settings' => [
+                'increments' => [
+                    ['from' => 0, 'to' => 100, 'increment' => 5],
+                    ['from' => 10000, 'to' => null, 'increment' => 500],
+                ],
+            ],
+        ], [
+            '_id' => self::LOT,
+            'cardbase_auction_lot_id' => self::UUID,
+            'reserve_price' => 120,
+            'bid_incremental_settings' => [
+                'estimate_price' => ['min' => 20, 'max' => 40],
+                'increments' => [['from' => 0, 'to' => 100, 'increment' => 10]],
+            ],
+        ]);
+
+        $this->assertFalse($plan['fields']['is_reserve_price_met']);
+        $this->assertFalse($plan['fields']['is_no_reserve_lot']);
+        $this->assertSame(20, $plan['fields']['bid_incremental_settings']['estimate_price']['min']);
+        $this->assertSame(500, $plan['fields']['bid_incremental_settings']['increments'][1]['increment']);
+        $this->assertNull($plan['fields']['bid_incremental_settings']['increments'][1]['to']);
+    }
+
+    public function test_a_missing_reserve_flag_is_not_invented_from_the_local_reserve(): void
+    {
+        $plan = CatalogLot::plan([
+            'auction_lot_id' => self::UUID,
+            'current_bid' => 50000,
+        ], [
+            '_id' => self::LOT,
+            'cardbase_auction_lot_id' => self::UUID,
+            'reserve_price' => 1000,
+        ]);
+
+        $this->assertArrayNotHasKey('is_reserve_price_met', $plan['fields']);
+        $this->assertArrayNotHasKey('is_no_reserve_lot', $plan['fields']);
+    }
 }

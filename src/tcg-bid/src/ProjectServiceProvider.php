@@ -49,6 +49,8 @@ class ProjectServiceProvider extends ServiceProvider
                 Route::post('/partner/events', [\StarsNet\Project\TcgBid\App\Http\Controllers\Partner\CardbaseWebhookController::class, 'handle']);
                 Route::get('/customer/cardbase/lots/{auction_lot_id}/ceiling', [\StarsNet\Project\TcgBid\App\Http\Controllers\Customer\CardbaseCeilingController::class, 'show'])
                     ->middleware('auth:api');
+                Route::post('/customer/cardbase/lots/{auction_lot_id}/book', [\StarsNet\Project\TcgBid\App\Http\Controllers\Customer\CardbaseBookController::class, 'store'])
+                    ->middleware('auth:api');
             });
     }
 

@@ -167,6 +167,18 @@ class AuctionLot extends Model
     // -----------------------------
 
     /**
+     * Cardbase owns the public price and reserve flag on a linked lot.
+     * Local bid history and the local reserve must not replace them.
+     */
+    public function isCardbaseLot(): bool
+    {
+        $id = $this->cardbase_auction_lot_id ?? null;
+
+        return is_string($id)
+            && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $id) === 1;
+    }
+
+    /**
      * Restore public auction-result pricing for records created before buyer
      * VIP discounts were moved from AuctionLot to Order.
      */

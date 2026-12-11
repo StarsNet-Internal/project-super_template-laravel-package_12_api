@@ -111,8 +111,8 @@ class LotUpdate
         if ($price !== null) {
             $fields['current_bid'] = $price;
             $fields['is_bid_placed'] = true;
-            $fields['is_reserve_price_met'] = $price >= (int) ($lot['reserve_price'] ?? 0);
         }
+        self::reserveFlags($broadcast, $fields);
 
         $next = self::whole($broadcast['min_next_bid'] ?? null);
         if ($next !== null) {
@@ -172,8 +172,8 @@ class LotUpdate
         if (($data['outcome'] ?? null) !== 'sold') {
             if ($broadcastBid !== null) {
                 $fields['current_bid'] = $broadcastBid;
-                $fields['is_reserve_price_met'] = $broadcastBid >= (int) ($lot['reserve_price'] ?? 0);
             }
+            self::reserveFlags($broadcast, $fields);
 
             return [
                 'fields' => $fields,
@@ -188,7 +188,7 @@ class LotUpdate
 
         $fields['current_bid'] = $hammer;
         $fields['is_bid_placed'] = true;
-        $fields['is_reserve_price_met'] = $hammer >= (int) ($lot['reserve_price'] ?? 0);
+        self::reserveFlags($broadcast, $fields);
 
         $winner = self::objectId($data['winner_customer_id'] ?? $data['winning_bid_customer_id'] ?? null);
         $partner = !array_key_exists('winner_is_partner_member', $data) || $data['winner_is_partner_member'] === true;
@@ -277,6 +277,8 @@ class LotUpdate
             'winning_bid_customer_id',
             'latest_bid_customer_id',
             'extended',
+            'is_reserve_price_met',
+            'is_no_reserve_lot',
         ];
         $kept = [];
         foreach ($allowed as $key) {
@@ -292,6 +294,22 @@ class LotUpdate
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $broadcast
      */
+    /**
+     * Reserve state comes from Cardbase. Our local reserve_price is a different number.
+     *
+     * @param  array<string, mixed>  $broadcast
+     * @param  array<string, mixed>  $fields
+     */
+    private static function reserveFlags(array $broadcast, array &$fields): void
+    {
+        if (is_bool($broadcast['is_no_reserve_lot'] ?? null)) {
+            $fields['is_no_reserve_lot'] = $broadcast['is_no_reserve_lot'];
+        }
+        if (is_bool($broadcast['is_reserve_price_met'] ?? null)) {
+            $fields['is_reserve_price_met'] = $broadcast['is_reserve_price_met'];
+        }
+    }
+
     private static function price(array $data, array $broadcast): ?int
     {
         $fromBroadcast = self::whole($broadcast['current_bid'] ?? null);
